@@ -12,7 +12,7 @@
 ./install.sh -y --host-ip 192.168.1.20 --skip-cron
 ```
 
-脚本会加载 `base_support/` 和 `server_support/` 中的镜像归档。若本地缺少应用镜像，且相邻目录 `../upself-server/scripts/build-images.sh` 存在，会调用它构建镜像。也可以直接执行 `docker-compose up -d`。这种方式要求应用镜像已经存在，Nginx 会使用预渲染的 `127.0.0.1` 配置。
+脚本会加载 `base_support/` 和 `server_support/` 中的镜像归档。若本地缺少应用镜像，且相邻目录 `../upself-server/scripts/build-images.sh` 存在，会调用它构建镜像。应用镜像就绪后，全新克隆可直接执行 `docker-compose up -d`，通过本机回环地址或局域网 IP 访问 HTTP。安装脚本使用选定的主机 IP 生成由 Git 忽略的 `nginx/conf/upself-ssl.conf`，启用 HTTPS。
 
 ## 在线与离线
 
@@ -42,6 +42,8 @@ docker-compose logs --tail=100 upself-core-java
 - 部署前用防火墙隔离 5432、6379 和 8080，特别是未设置密码的 Redis。可在 `.env` 设置 `REDIS_PORT=127.0.0.1:6379` 等限制绑定。
 - 首次初始化前替换 `env/postgres.env` 与 `env/core-java.env` 的相同数据库密码。已有数据库需另外修改数据库角色密码。
 - 直接运行 `docker-compose up -d` 时，管理员密钥 `UPSELF_ADMIN_KEY` 默认为 `upself_admin_2026`。访问 `/api/v1/admin/*` 时通过 `X-Admin-Key` 请求头传入。安装脚本会补全缺失或留空的密钥，保留已配置的值，完成时不会打印自定义密钥。
+- `admin.html` 和应用内的 `🛡️ 管理后台` 都可通过页面内的鉴权栏填写 `X-Admin-Key`。管理员请求返回 `401` 时，按提示重新输入密钥即可重试。
+- 门户通过 `GET /api/v1/weather?city=auto` 按访问者 IP 自动定位城市并获取 Open-Meteo 实时天气，也可手动切换城市。点击 `↻` 会尝试浏览器 GPS 定位，无法获取实时结果时回退到 IP 定位。
 - 默认密钥已公开。对外开放前，在 `env/gateway-go.env` 和 `env/core-java.env` 中设置相同的随机密钥，然后运行 `docker compose up -d` 使配置生效。不要提交真实密钥。
 - `postgres/db/` 仅在空数据库目录按文件名顺序运行。已有实例升级需单独迁移。示例订阅码均未兑换，投产前移除或替换。
 
@@ -62,9 +64,11 @@ gzip -dc data/backup/替换为备份文件名.sql.gz | docker exec -i upself-pos
 docker compose up -d
 ```
 
-`./sh/update_server.sh gateway-go --pull` 拉取并只重建目标服务，省略 `--pull` 使用本地镜像。单实例切换会短暂中断。`./uninstall.sh` 交互确认，`./uninstall.sh -y` 保留数据和镜像并移除当前用户的备份任务。请使用安装时的用户和目录。
+同级 `upself-server` 源码变更后，用 `./sh/update_server.sh all --build` 构建应用镜像并重建 Java 核心服务、Go 网关和 Nginx。也可用 `./sh/update_server.sh gateway-go --build` 或 `./sh/update_server.sh nginx --build` 只重建指定容器。源码构建使用默认镜像标签 `1.0.0`。使用 `--pull` 可拉取目标服务镜像，省略选项则使用本地镜像。脚本会等待目标服务通过健康检查，单实例切换会短暂中断。
 
-卸载默认保留数据和镜像。使用 `./uninstall.sh -y --purge-data --rmi` 同时删除项目数据、生成的证书和 UPSELF 应用镜像。
+`./uninstall.sh` 交互确认，`./uninstall.sh -y` 保留数据和镜像并移除当前用户的备份任务。请使用安装时的用户和目录。
+
+卸载默认保留数据和镜像。使用 `./uninstall.sh -y --purge-data --rmi` 同时删除项目数据、证书、生成的 HTTPS 配置和 UPSELF 应用镜像。
 
 ## 目录
 

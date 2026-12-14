@@ -26,7 +26,7 @@ if $purge; then
         rmdir "$target" || echo 'Preserved remaining files'
     fi
     rm -f {nginx,openssl}/certs/private.{key,crt}
-    sed -e '/443 ssl/d' -e '/ssl_/d' -e 's/${HOST_IP}/127.0.0.1/g' nginx/scripts/upself_tmp.conf > nginx/conf/upself.conf
+    rm -f nginx/conf/upself-ssl.conf
 fi
 if $rmi; then
     for app in "${apps[@]}"; do

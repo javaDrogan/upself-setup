@@ -1,15 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
 source "$(dirname "$0")/../install.sh"
+usage='Usage: update_server.sh <postgres|redis|core-java|gateway-go|nginx|all> [--pull|--build]'
+(( $# >= 1 && $# <= 2 )) || die "$usage"
 service=${1#upself-}
 case $service in
-    postgres|redis|core-java|gateway-go|nginx) service=upself-$service ;;
-    *) die 'Expected postgres, redis, core-java, gateway-go or nginx' ;;
+    postgres|redis|core-java|gateway-go|nginx) services=("upself-$service") ;;
+    all) services=(upself-core-java upself-gateway-go upself-nginx) ;;
+    *) die "$usage" ;;
 esac
 case ${2:-} in
-    --pull) compose pull "$service" ;;
+    --pull) compose pull "${services[@]}" ;;
+    --build) build_images ;;
     '') ;;
-    *) die 'Only --pull is supported' ;;
+    *) die "$usage" ;;
 esac
-compose up -d --no-deps --force-recreate "$service"
-wait_healthy "$service"
+compose up -d --no-deps --force-recreate "${services[@]}"
+wait_healthy "${services[@]}"

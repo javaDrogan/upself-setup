@@ -71,7 +71,6 @@ deploy_config() {
     host=${override:-$(ask 'Host IPv4' "${detected:-127.0.0.1}")}
     [[ $host =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] && awk -F. '{for(i=1;i<=4;i++) if($i>255) exit 1}' <<< "$host" || die 'Invalid IPv4 address'
     export HOST_IP=$host
-    sed "s/^HOST_IP=.*/HOST_IP=$host/" .env > .env.new && mv .env.new .env
     mkdir -p "$DATA_ROOT"/{postgres,redis,backup,logs/{nginx,gateway-go,core-java}} nginx/certs openssl/certs
     chmod 755 install.sh uninstall.sh sh/*.sh openssl/scripts/*.sh
     chmod 644 nginx/nginx.conf nginx/scripts/*.conf redis/conf/*.conf postgres/db/*.sql
@@ -87,8 +86,8 @@ deploy_config() {
     [[ -s $cert.crt && -s $cert.key ]] || die 'Incomplete TLS key pair'
     chmod 600 "$cert.key"
     chmod 644 "$cert.crt"
-    sed "s/\${HOST_IP}/$HOST_IP/g" nginx/scripts/upself_tmp.conf > nginx/conf/upself.conf
-    chmod 644 nginx/conf/upself.conf
+    sed "s/\${HOST_IP}/$HOST_IP/g" nginx/scripts/upself_tmp.conf > nginx/conf/upself-ssl.conf
+    chmod 644 nginx/conf/upself-ssl.conf
 }
 host_listener() {
     local address=$1 port=$2 listeners

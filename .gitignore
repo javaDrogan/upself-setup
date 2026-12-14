@@ -4,6 +4,7 @@ tmp_support/
 nginx/certs/*.key
 nginx/certs/*.crt
 nginx/certs/*.pem
+nginx/conf/upself-ssl.conf
 openssl/certs/*
 !openssl/certs/.gitkeep
 server_support/*.tar.gz

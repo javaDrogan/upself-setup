@@ -1,0 +1,6 @@
+services:
+  openssl:
+    image: alpine/openssl:latest
+    environment: {HOST_IP: "${HOST_IP:-127.0.0.1}"}
+    entrypoint: [sh, /scripts/generate_ssl_tmp.sh, /certs]
+    volumes: [./openssl/certs:/certs, ./openssl/scripts:/scripts:ro]

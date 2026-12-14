@@ -1,0 +1,117 @@
+services:
+  upself-postgres:
+    image: postgres:16-alpine
+    container_name: upself-postgres
+    hostname: postgres
+    env_file: [./env/postgres.env]
+    ports: ["${POSTGRES_PORT:-5432}:5432"]
+    volumes:
+      - ./postgres/db:/docker-entrypoint-initdb.d:ro
+      - ${DATA_ROOT:-./data}/postgres:/var/lib/postgresql/data
+    networks:
+      upself_network:
+        aliases: [postgres]
+    environment: {TZ: "${TZ:-Asia/Shanghai}"}
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U upself -d upself -h 127.0.0.1]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    logging: {driver: "${DEFAULT_LOGGING_DRIVER:-json-file}"}
+
+  upself-redis:
+    image: redis:7-alpine
+    container_name: upself-redis
+    hostname: redis
+    env_file: [./env/redis.env]
+    ports: ["${REDIS_PORT:-6379}:6379"]
+    volumes:
+      - ./redis/conf/redis.conf:/usr/local/etc/redis/redis.conf:ro
+      - ${DATA_ROOT:-./data}/redis:/data
+    command: [redis-server, /usr/local/etc/redis/redis.conf]
+    networks:
+      upself_network:
+        aliases: [redis]
+    environment: {TZ: "${TZ:-Asia/Shanghai}"}
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    logging: {driver: "${DEFAULT_LOGGING_DRIVER:-json-file}"}
+
+  upself-core-java:
+    image: upself/core-java:${IMAGE_TAG:-1.0.0}
+    container_name: upself-core-java
+    hostname: core-java
+    env_file: [./env/core-java.env]
+    ports: ["${CORE_JAVA_PORT:-8081}:8081"]
+    volumes: ["${DATA_ROOT:-./data}/logs/core-java:/apps/logs"]
+    depends_on:
+      upself-postgres: {condition: service_healthy}
+      upself-redis: {condition: service_healthy}
+    networks:
+      upself_network:
+        aliases: [core-java]
+    environment: {TZ: "${TZ:-Asia/Shanghai}"}
+    healthcheck:
+      test: [CMD-SHELL, wget -qO- http://127.0.0.1:8081/api/v1/core/health || exit 1]
+      interval: 15s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
+    restart: unless-stopped
+    logging: {driver: "${DEFAULT_LOGGING_DRIVER:-json-file}"}
+
+  upself-gateway-go:
+    image: upself/gateway-go:${IMAGE_TAG:-1.0.0}
+    container_name: upself-gateway-go
+    hostname: gateway-go
+    env_file: [./env/gateway-go.env]
+    ports: ["${GATEWAY_GO_PORT:-8080}:8080"]
+    volumes: ["${DATA_ROOT:-./data}/logs/gateway-go:/apps/logs"]
+    depends_on:
+      upself-redis: {condition: service_healthy}
+      upself-core-java: {condition: service_started}
+    networks:
+      upself_network:
+        aliases: [gateway-go]
+    environment: {TZ: "${TZ:-Asia/Shanghai}"}
+    healthcheck:
+      test: [CMD-SHELL, wget -qO- http://127.0.0.1:8080/healthz || exit 1]
+      interval: 15s
+      timeout: 5s
+      retries: 15
+      start_period: 15s
+    restart: unless-stopped
+    logging: {driver: "${DEFAULT_LOGGING_DRIVER:-json-file}"}
+
+  upself-nginx:
+    image: upself/web-nginx:${IMAGE_TAG:-1.0.0}
+    container_name: upself-nginx
+    hostname: nginx
+    ports: ["${HTTP_PORT:-80}:80", "${HTTPS_PORT:-443}:443"]
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/conf:/etc/nginx/conf.d:ro
+      - ./nginx/certs:/apps/certificate:ro
+      - ${DATA_ROOT:-./data}/logs/nginx:/var/log/nginx
+    depends_on: [upself-gateway-go]
+    networks:
+      upself_network:
+        aliases: [nginx]
+    environment: {TZ: "${TZ:-Asia/Shanghai}"}
+    healthcheck:
+      test: [CMD-SHELL, wget -qO- http://127.0.0.1/healthz || exit 1]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    logging: {driver: "${DEFAULT_LOGGING_DRIVER:-json-file}"}
+
+networks:
+  upself_network:
+    name: upself_network
+    driver: bridge

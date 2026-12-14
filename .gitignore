@@ -1,0 +1,12 @@
+data/
+logs/
+tmp_support/
+nginx/certs/*.key
+nginx/certs/*.crt
+nginx/certs/*.pem
+openssl/certs/*
+!openssl/certs/.gitkeep
+server_support/*.tar.gz
+base_support/*.tar.gz
+*_support/*.tar.gz.part
+.DS_Store

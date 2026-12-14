@@ -6,7 +6,7 @@ export PATH="$PATH:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin"
 die() { echo "$*" >&2; exit 1; }
 while IFS='=' read -r key value; do
     case "$key" in
-        HOST_IP|HTTP_PORT|HTTPS_PORT|GATEWAY_GO_PORT|DATA_ROOT|IMAGE_TAG|DAYS_TO_KEEP)
+        HOST_IP|HTTP_PORT|HTTPS_PORT|GATEWAY_GO_PORT|CORE_JAVA_PORT|POSTGRES_PORT|REDIS_PORT|DATA_ROOT|IMAGE_TAG|DAYS_TO_KEEP)
             export "$key=${!key:-$value}" ;;
     esac
 done < .env
@@ -90,6 +90,58 @@ deploy_config() {
     sed "s/\${HOST_IP}/$HOST_IP/g" nginx/scripts/upself_tmp.conf > nginx/conf/upself.conf
     chmod 644 nginx/conf/upself.conf
 }
+host_listener() {
+    local address=$1 port=$2 listeners
+    if command -v ss >/dev/null; then
+        listeners=$(ss -H -ltnp "sport = :$port") || return 1
+        awk -v ip="$address" -v port="$port" 'ip == "0.0.0.0" || $4 == ip ":" port || $4 ~ /^(0\.0\.0\.0|\*|\[::\]):/' <<< "$listeners"
+    elif command -v lsof >/dev/null; then
+        listeners=$(lsof -nP -iTCP:"$port" -sTCP:LISTEN) || [[ $? == 1 ]] || return 1
+        awk -v ip="$address" -v port="$port" 'NR > 1 && (ip == "0.0.0.0" || $9 == ip ":" port || $9 == "*:" port) {print $1, "PID", $2, $9}' <<< "$listeners"
+    else
+        die 'Install ss or lsof to check host TCP listeners.'
+    fi
+}
+check_ports() {
+    local ids bindings='' key value address port owner listener migrate=''
+    local HTTP_PORT=${HTTP_PORT:-80} HTTPS_PORT=${HTTPS_PORT:-443} GATEWAY_GO_PORT=${GATEWAY_GO_PORT:-8080}
+    local POSTGRES_PORT=${POSTGRES_PORT:-5432} REDIS_PORT=${REDIS_PORT:-6379}
+    ids=$(docker ps -q) || die 'Cannot list running containers'
+    if [[ -n $ids ]]; then
+        bindings=$(docker inspect -f '{{range $target, $bindings := .NetworkSettings.Ports}}{{range $bindings}}{{println $.Name $target .HostIp .HostPort}}{{end}}{{end}}' $ids) || die 'Cannot inspect published ports'
+    fi
+    for key in HTTP_PORT HTTPS_PORT GATEWAY_GO_PORT POSTGRES_PORT REDIS_PORT CORE_JAVA_PORT; do
+        if [[ $key == CORE_JAVA_PORT ]]; then value=127.0.0.1:${CORE_JAVA_PORT:-18081}; else value=${!key}; fi
+        address=0.0.0.0
+        if [[ $value == *:* ]]; then address=${value%:*}; fi
+        port=${value##*:}
+        while true; do
+            owner=$(awk -v ip="$address" -v port="$port" '
+                $2 ~ /\/tcp$/ && $4 == port && (ip == "0.0.0.0" || $3 == ip || $3 == "0.0.0.0" || $3 == "::") {
+                    owner = substr($1, 2)
+                    if (owner !~ /^upself-/) exit
+                }
+                END {print owner}' <<< "$bindings")
+            if [[ $owner == upself-* ]]; then break; fi
+            if [[ -z $owner ]]; then
+                listener=$(host_listener "$address" "$port") || die "Cannot check $key ($address:$port)"
+                [[ -z $listener ]] || die "$key ($address:$port) is in use by $listener"
+                break
+            fi
+            if [[ $key == CORE_JAVA_PORT && $port == 8081 ]] && grep -qx 'CORE_JAVA_PORT=8081' .env; then
+                migrate=$owner
+                port=18081
+                continue
+            fi
+            die "$key ($address:$port) is in use by container $owner"
+        done
+    done
+    if [[ -n $migrate ]]; then
+        sed 's/^CORE_JAVA_PORT=8081$/CORE_JAVA_PORT=18081/' .env > .env.new && mv .env.new .env || die 'Cannot update .env'
+        export CORE_JAVA_PORT=18081
+        echo "Container $migrate uses 8081. Updated CORE_JAVA_PORT to 18081 in .env."
+    fi
+}
 wait_healthy() {
     local deadline=$((SECONDS + 300)) service state ready
     while (( SECONDS < deadline )); do
@@ -130,6 +182,7 @@ compose version
 if [[ $os == Linux ]]; then setenforce 0 2>/dev/null || true; fi
 load_or_build_images
 deploy_config
+check_ports
 compose up -d
 compose exec -T upself-nginx nginx -t
 compose exec -T upself-nginx nginx -s reload

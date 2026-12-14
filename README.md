@@ -37,8 +37,9 @@ docker-compose logs --tail=100 upself-core-java
 - 用户门户 `http://HOST_IP:80/`
 - 管理员令牌控制台 `http://HOST_IP:80/admin.html`
 - Go 网关健康检查 `http://HOST_IP:8080/healthz`
-- Java `8081/api/v1/core/health`，PostgreSQL `5432`，Redis `6379`，安装后 HTTPS `443`。端口、时区、镜像版本和专用数据目录在 `.env` 配置，使用不带引号的 `KEY=value`。定时任务也读取此文件。
-- 所有端口默认映射到主机。部署前用防火墙隔离 5432、6379、8081 和 8080，特别是未设置密码的 Redis。可在 `.env` 设置 `REDIS_PORT=127.0.0.1:6379` 等限制绑定。
+- Java 调试端口 `CORE_JAVA_PORT=18081` 默认映射为 `127.0.0.1:18081 -> 8081`，仅限本机访问 `http://127.0.0.1:18081/api/v1/core/health`。外部请求请通过 Go 网关访问。旧 `.env` 中的 `8081` 若被其他容器占用，安装脚本会在确认 `18081` 可用后自动迁移。直接运行 Compose 前需手动更新旧配置。
+- PostgreSQL `5432`，Redis `6379`，安装后 HTTPS `443`。端口、时区、镜像版本和专用数据目录在 `.env` 配置，使用不带引号的 `KEY=value`。定时任务也读取此文件。
+- 部署前用防火墙隔离 5432、6379 和 8080，特别是未设置密码的 Redis。可在 `.env` 设置 `REDIS_PORT=127.0.0.1:6379` 等限制绑定。
 - 首次初始化前替换 `env/postgres.env` 与 `env/core-java.env` 的相同数据库密码。已有数据库需另外修改数据库角色密码。
 - 直接运行 `docker-compose up -d` 时，管理员密钥 `UPSELF_ADMIN_KEY` 默认为 `upself_admin_2026`。访问 `/api/v1/admin/*` 时通过 `X-Admin-Key` 请求头传入。安装脚本会补全缺失或留空的密钥，保留已配置的值，完成时不会打印自定义密钥。
 - 默认密钥已公开。对外开放前，在 `env/gateway-go.env` 和 `env/core-java.env` 中设置相同的随机密钥，然后运行 `docker compose up -d` 使配置生效。不要提交真实密钥。

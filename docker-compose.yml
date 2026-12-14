@@ -47,7 +47,7 @@ services:
     container_name: upself-core-java
     hostname: core-java
     env_file: [./env/core-java.env]
-    ports: ["${CORE_JAVA_PORT:-8081}:8081"]
+    ports: ["127.0.0.1:${CORE_JAVA_PORT:-18081}:8081"]
     volumes: ["${DATA_ROOT:-./data}/logs/core-java:/apps/logs"]
     depends_on:
       upself-postgres: {condition: service_healthy}
